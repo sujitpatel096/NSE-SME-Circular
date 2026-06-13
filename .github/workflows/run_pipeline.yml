@@ -1,34 +1,59 @@
-name: NSE SME Pipeline
+name: SME Announcement Bot
 
 on:
   schedule:
-    - cron: '31 2 * * *'  # 8:01 AM IST = 2:31 AM UTC
-  workflow_dispatch:       # Manual run bhi kar sakte ho
+    - cron: '*/15 3-11 * * 1-5'  # Every 15 min, 8:30am-5pm IST (Mon-Fri)
+  workflow_dispatch:
 
 jobs:
-  run-pipeline:
+  run-bot:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
 
-      - name: Create config.json from secret
-        run: echo '${{ secrets.CONFIG_JSON }}' > config.json
+      - name: Install Python dependencies
+        run: |
+          pip install requests jinja2 playwright
 
-      - name: Create client_secret.json from secret
-        run: echo '${{ secrets.CLIENT_SECRET_JSON }}' > client_secret.json
+      - name: Install Playwright Chromium
+        run: |
+          playwright install chromium --with-deps
 
-      - name: Create token.json from secret
-        run: echo '${{ secrets.TOKEN_JSON }}' > token.json
+      - name: Restore sent announcements cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            sent_announcements.json
+            bse_sme_scrips.json
+          key: sme-cache-${{ github.run_id }}
+          restore-keys: |
+            sme-cache-
 
-      - name: Run pipeline
-        run: python main.py
+      - name: Run SME bot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: |
+          python sme_bot.py
+
+      - name: Save cache
+        uses: actions/cache@v4
+        if: always()
+        with:
+          path: |
+            sent_announcements.json
+            bse_sme_scrips.json
+          key: sme-cache-${{ github.run_id }}
